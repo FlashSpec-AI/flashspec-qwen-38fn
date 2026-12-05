@@ -11,7 +11,7 @@ Code: Apache-2.0. Model downloads remain subject to their publishers' licenses.
 ```
 
 Requires Linux x86_64, Python 3.12, CUDA toolkit **13.0** (`nvcc`), a compatible NVIDIA driver,
-[uv](https://docs.astral.sh/uv/), sufficient host RAM for PLE offload and at least 120 GB free disk.
+[uv](https://docs.astral.sh/uv/), sufficient host RAM for model loading and CUDA extension compilation, and at least 120 GB free disk.
 The reference driver was 580.82.07. Setup creates or reuses `.venv`; it installs PyTorch
 **2.14.0+cu130**, vLLM **bf151b7eb1403d3671200e0cd19ad9821fe4320f**,
 FlashInfer **0.7.4**, and CUTLASS DSL **4.8.0**. The pinned wheel is Linux x86_64 only.
@@ -30,18 +30,21 @@ The launcher injects `overlay/sitecustomize.py` into the server child's `PYTHONP
 
 ## Profiles and API
 
-`unified` selects the R20 `r20_unified_blk` stack: D-Cut, FP8 draft body/head,
-R8 deterministic decode/external route/HC kernels, FP32 GDN RecoverSSM,
-R11B v2 Lazy Commit, Bucket-Fill and probabilistic Block Verification. Defaults: 64 sequences,
+`unified` selects the throughput stack: causal confidence-based adaptive verification,
+FP8 draft body/head, deterministic decode MoE, external routing and fused residual-stream
+mixing kernels for SM120, FP32 GDN state recovery, lazy GDN state commit,
+capacity-aware verification bucket filling and probabilistic block verification. Defaults: 64 sequences,
 16,384 context tokens, 4,096 batched tokens, FULL CUDA graphs, FP8 KV, prefix caching disabled.
 
-`agent-prefix-cache` selects the independently GPU-tested **R12 Plan B + R8** stack for
-multi-turn Agent and Coding workloads. It uses prefix-aware RecoverSSM with the native state
-commit path and standard probabilistic verification. Lazy Commit and Bucket-Fill are disabled.
+`agent-prefix-cache` selects the independently GPU-tested **prefix-aware GDN state recovery**
+stack for multi-turn Agent and Coding workloads. It combines deterministic decode MoE,
+external routing and fused residual-stream mixing kernels for SM120 with the native state
+commit path and standard probabilistic verification. Lazy GDN state commit and verification
+bucket filling are disabled.
 Defaults: 16 sequences, 262,144 context tokens, 4,096 batched tokens, FULL CUDA graphs,
 FP8 KV, prefix caching enabled, retention interval 0, and Qwen tool/reasoning parsers.
 
-These are two independent measured profiles. Use `unified` for the R20 throughput stack;
+These are two independent measured profiles. Use `unified` for the unified throughput stack;
 use `agent-prefix-cache` to reuse multi-turn conversation prefixes:
 
 ```bash
@@ -62,8 +65,8 @@ it is a synthetic health/speed check, not the research throughput workload.
 
 ## Reference results
 
-R20 reference results for `unified`, measured on the hardware/runtime above with
-**T=1.0, top_p=0.95, top_k=20**, FP32 GDN, **N=128 Tier-0** distribution checks
+Reference results for the `unified` throughput profile, measured on the hardware/runtime above with
+**T=1.0, top_p=0.95, top_k=20**, FP32 GDN, **N=128** target-distribution checks
 at token positions 0, 1 and 7, zero AOT cache loads and zero preemptions:
 
 | Concurrent requests | Output tokens/s |
@@ -75,14 +78,16 @@ at token positions 0, 1 and 7, zero AOT cache loads and zero preemptions:
 | 32 | 1,873.24 |
 | 64 | 2,701.38 (+7.5%) |
 
-Percentage gains compare with the same-host R8 baseline. The original R20 protocol is one
-back-to-back window per configuration, without an ABBA confidence claim. Distribution checks
+Percentage gains compare with the same-host deterministic decode MoE, external-route and
+fused residual-stream mixing baseline, with lazy GDN state commit, verification bucket filling
+and block verification disabled. The measurement protocol uses one back-to-back window per
+configuration, without an ABBA confidence claim. Distribution checks
 support target-distribution preservation under the tested conditions, not bitwise output equality.
 
-The independently measured R12 Plan B + R8 Agent workload for `agent-prefix-cache`
+The independently measured prefix-aware GDN state recovery workload for `agent-prefix-cache`
 reported **3.65× TTFT speedup** and
 **1.89× Agent end-to-end speedup** against prefix caching disabled. These ratios do not
-measure adding prefix caching to R20. Raw benchmark artifacts are not included in this release;
+measure adding prefix caching to the unified throughput profile. Raw benchmark artifacts are not included in this release;
 the reference figures have not been independently re-audited during packaging, and no GPU
 benchmark has been run for this standalone port. Throughput depends on workload and context.
 
@@ -90,7 +95,8 @@ benchmark has been run for this standalone port. Throughput depends on workload 
 
 `flashspec_qwen_38fn/` owns every Python overlay, GPU gate and CUDA source it needs.
 `runtime.py` applies patches in order; `validation.py` issues local numerical receipts;
-`csrc/` contains the SM120 kernels. Only the adopted bucket solver is retained from R15.
+`csrc/` contains the SM120 kernels. The capacity-aware adaptive verification bucket solver
+fills unused capacity within already selected FULL CUDA graph buckets.
 The bundled cold-gate prompts are public synthetic arithmetic prompts, not the reference workload.
 
 ```bash
@@ -116,5 +122,6 @@ Embedded upstream adapters retain their Apache-2.0 notices.
 准备单卡 SM120、CUDA 13.0 和 uv，clone 后执行上面的两条命令。
 首次启动会下载公开权重、编译内核并运行数值门禁；失败会停止，不会跳过验证。
 `--dry-run` 只打印配置，不访问 GPU。仓库打包过程没有用卡；独立包仍需 G4 起服验证。
-`unified` 是完整 R20 吞吐栈；`agent-prefix-cache` 是独立实测的 R12 Plan B + R8
-多轮前缀缓存栈，关闭 R11 Lazy Commit 和 R15 Bucket-Fill，两套指标分别列出。
+`unified` 是融合 MoE、GDN 状态延迟提交与验证桶填充的吞吐栈；
+`agent-prefix-cache` 是独立实测的前缀感知 GDN 状态恢复与多轮前缀缓存栈，
+关闭 GDN 状态延迟提交与验证桶填充，两套指标分别列出。
