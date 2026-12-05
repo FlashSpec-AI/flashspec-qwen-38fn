@@ -74,6 +74,7 @@ def test_calibration_reserves_reference_headroom_and_restores_allocator(monkeypa
         assert generated == [1, 3, 6, 10]
         assert [row['bucket'] for row in steps] == [8, 24, 48, 80]
     config = options[0]
+    assert config['max_model_len'] == 2048
     assert config['gpu_memory_utilization'] == 0.85
     assert config['enforce_eager'] and not config['enable_prefix_caching']
     assert not config['speculative_config']['enable_adaptive_verification']
@@ -81,3 +82,58 @@ def test_calibration_reserves_reference_headroom_and_restores_allocator(monkeypa
     assert allocator.fraction == initial_fraction
     assert b12x._run_b12x_moe_plan is original_dispatch
     assert runner.prepare_inputs is original_prepare
+
+
+def hc_observer(active, real):
+    import ast
+    import inspect
+    from flashspec_qwen_38fn import bench_r8_cold
+    tree = ast.parse(inspect.getsource(bench_r8_cold.main))
+    observer = next(node for node in tree.body[0].body
+                    if isinstance(node, ast.FunctionDef) and node.name == 'observe')
+    namespace = dict(active_generation=active, real=real,
+                     original=lambda owner, low, xn: (low, xn))
+    exec(compile(ast.Module(body=[observer], type_ignores=[]), '<observer>', 'exec'), namespace)
+    return namespace['observe']
+
+
+class Rows:
+    def __init__(self, values):
+        self.values = list(values)
+
+    def __len__(self):
+        return len(self.values)
+
+    def __getitem__(self, index):
+        return Rows(self.values[index])
+
+    def clone(self):
+        return Rows(self.values)
+
+
+@pytest.mark.parametrize('count', [0, 8, 64, 80, 120])
+@pytest.mark.parametrize('active,combine', [(True, True), (False, True), (True, False)])
+def test_real_hc_observer_preserves_large_prefill_rows(count, active, combine):
+    real = {}
+    observe = hc_observer([active], real)
+    owner = NS(use_combine=combine)
+    low, xn = Rows(range(count)), Rows(range(1000, 1000 + count))
+    assert observe(owner, low, xn) == (low, xn)
+    if active and combine and count:
+        assert real['owner'] is owner
+        assert real['low'].values == low.values[:80]
+        assert real['xn'].values == xn.values[:80]
+        if count >= 64:
+            assert len(real['low']) >= 64
+    else:
+        assert not real
+
+
+def test_real_hc_observer_keeps_largest_sample():
+    real = {}
+    observe = hc_observer([True], real)
+    owner = NS(use_combine=True)
+    for count in [24, 120, 48, 200]:
+        observe(owner, Rows(range(count)), Rows(range(count)))
+    assert real['low'].values == list(range(80))
+    assert len(real['xn']) == 80

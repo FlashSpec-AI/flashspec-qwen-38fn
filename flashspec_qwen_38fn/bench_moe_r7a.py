@@ -77,7 +77,7 @@ def capture_real_layers(model, draft):
         # With fixed DFlash2 K=7 (8 verify tokens/req), c=1/3/6/10 hit exact B=8/24/48/80 buckets.
         llm = LLM(model=model, dtype='bfloat16', kv_cache_dtype='fp8',
             gpu_memory_utilization=0.85,
-            language_model_only=True, max_model_len=16384, max_num_seqs=24,
+            language_model_only=True, max_model_len=2048, max_num_seqs=24,
             max_num_batched_tokens=4096, enable_prefix_caching=False, enforce_eager=True,
             speculative_config=dict(method='dflash', model=draft, num_speculative_tokens=7,
                 draft_sample_method='probabilistic', enable_adaptive_verification=False),

@@ -493,10 +493,10 @@ def main():
         if (
             active_generation[0]
             and self.use_combine
-            and 1 <= len(xn) <= 80
-            and (not real or len(xn) > len(real["low"]))
+            and len(xn) > 0
+            and (not real or min(len(xn), 80) > len(real["low"]))
         ):
-            real.update(owner=self, low=low.clone(), xn=xn.clone())
+            real.update(owner=self, low=low[:80].clone(), xn=xn[:80].clone())
         return original(self, low, xn)
 
     h.GatedResidual._up_gate_mix = observe
