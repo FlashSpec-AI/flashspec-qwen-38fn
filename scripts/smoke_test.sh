@@ -8,7 +8,11 @@ cleanup() {
   trap - EXIT
   if [ -n "$pid" ]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
   if [ "$status" -ne 0 ]; then tail -n 60 "$TMP/server.log" >&2 || true; fi
-  rm -rf "$TMP"
+  if [ "${KEEP_SMOKE_LOGS:-0}" = 1 ]; then
+    printf 'Smoke logs retained: %s\n' "$TMP/server.log"
+  else
+    rm -rf "$TMP"
+  fi
   exit "$status"
 }
 trap cleanup EXIT

@@ -68,6 +68,7 @@ def capture_real_layers(model, draft):
                 xx[:actual].copy_(x); ii[:actual].copy_(kw['topk_ids']); ww[:actual].copy_(kw['topk_weights'])
                 samples[key] = (p, xx, ii, ww, actual)
         return result
+    memory_fraction = torch.cuda.get_per_process_memory_fraction()
     b._run_b12x_moe_plan = observe
     llm = None
     step_rows = []
@@ -75,6 +76,7 @@ def capture_real_layers(model, draft):
         # Eager dispatch capture requires AV off (vLLM V1 requires FULL CUDA graphs for AV).
         # With fixed DFlash2 K=7 (8 verify tokens/req), c=1/3/6/10 hit exact B=8/24/48/80 buckets.
         llm = LLM(model=model, dtype='bfloat16', kv_cache_dtype='fp8',
+            gpu_memory_utilization=0.85,
             language_model_only=True, max_model_len=16384, max_num_seqs=24,
             max_num_batched_tokens=4096, enable_prefix_caching=False, enforce_eager=True,
             speculative_config=dict(method='dflash', model=draft, num_speculative_tokens=7,
@@ -109,5 +111,8 @@ def capture_real_layers(model, draft):
             runner.prepare_inputs = prepare
     finally:
         b._run_b12x_moe_plan = original
+        # The engine's extensible KV cache lowers the PyTorch allocator limit.
+        # FP32 references need the headroom reserved outside its calibration budget.
+        torch.cuda.set_per_process_memory_fraction(memory_fraction)
     # Keep llm alive: prepared canonical weight storage must remain owned.
     return llm, samples, step_rows

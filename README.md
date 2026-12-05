@@ -10,6 +10,9 @@ Code: Apache-2.0. Model downloads remain subject to their publishers' licenses.
 ./scripts/serve.sh unified
 ```
 
+For the first 96 GB weight download, export `HF_TOKEN` with your Hugging Face token to reduce
+the risk of HF Xet CDN HTTP 429 rate limits on shared public-cloud IPs.
+
 Requires Linux x86_64, Python 3.12, CUDA toolkit **13.0** (`nvcc`), a compatible NVIDIA driver,
 [uv](https://docs.astral.sh/uv/), sufficient host RAM for model loading and CUDA extension compilation, and at least 120 GB free disk.
 The reference driver was 580.82.07. Setup creates or reuses `.venv`; it installs PyTorch
@@ -110,6 +113,9 @@ flashspec-qwen-38fn serve --profile agent-prefix-cache --dry-run
 ./scripts/smoke_test.sh unified
 ./scripts/smoke_test.sh agent-prefix-cache
 ```
+
+Set `KEEP_SMOKE_LOGS=1` when running a smoke test to retain its temporary log directory;
+the script prints the server log path on exit, including when the test fails.
 
 The automated release scan rejects private markers, external research-package imports,
 credentials and weight artifacts. CPU tests do not establish GPU numerical equivalence.

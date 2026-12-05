@@ -520,6 +520,8 @@ def main():
     }
     try:
         llm, samples, steps = capture_real_layers(args.model, args.draft)
+        # Keep the engine's sampled weight storage alive; capture has restored the
+        # allocator limit so references can use the reserved calibration headroom.
         h.GatedResidual._up_gate_mix = original
         flush = torch.empty(FLUSH_BYTES, device="cuda", dtype=torch.uint8)
         for bucket in (8, 24):
