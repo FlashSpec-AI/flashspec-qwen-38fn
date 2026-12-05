@@ -91,7 +91,9 @@ def hc_observer(active, real):
     tree = ast.parse(inspect.getsource(bench_r8_cold.main))
     observer = next(node for node in tree.body[0].body
                     if isinstance(node, ast.FunctionDef) and node.name == 'observe')
-    namespace = dict(active_generation=active, real=real,
+    namespace = dict(torch=NS(cat=lambda chunks, dim: Rows(
+                         value for chunk in chunks for value in chunk.values)),
+                     active_generation=active, real=real,
                      original=lambda owner, low, xn: (low, xn))
     exec(compile(ast.Module(body=[observer], type_ignores=[]), '<observer>', 'exec'), namespace)
     return namespace['observe']
@@ -129,11 +131,42 @@ def test_real_hc_observer_preserves_large_prefill_rows(count, active, combine):
         assert not real
 
 
-def test_real_hc_observer_keeps_largest_sample():
+def test_real_hc_observer_accumulates_small_steps_and_stops_at_capacity():
     real = {}
     observe = hc_observer([True], real)
     owner = NS(use_combine=True)
-    for count in [24, 120, 48, 200]:
-        observe(owner, Rows(range(count)), Rows(range(count)))
+    offset = 0
+    for count in [12, 16, 20, 24, 16]:
+        low = Rows(range(offset, offset + count))
+        xn = Rows(range(1000 + offset, 1000 + offset + count))
+        assert observe(owner, low, xn) == (low, xn)
+        offset += count
+        assert len(real['low']) == min(offset, 80)
     assert real['low'].values == list(range(80))
-    assert len(real['xn']) == 80
+    assert real['xn'].values == list(range(1000, 1080))
+    for m in [8, 24, 48, 64]:
+        assert len(real['low'][:m]) == len(real['xn'][:m]) == m
+    saved = (real['low'], real['xn'])
+    observe(owner, Rows(range(200)), Rows(range(200)))
+    assert (real['low'], real['xn']) == saved
+
+
+def test_real_hc_observer_never_mixes_module_weights():
+    real = {}
+    observe = hc_observer([True], real)
+    owner, other = NS(use_combine=True), NS(use_combine=True)
+    observe(owner, Rows(range(12)), Rows(range(12)))
+    observe(other, Rows(range(100, 180)), Rows(range(100, 180)))
+    assert real['owner'] is owner
+    assert real['low'].values == list(range(12))
+    observe(owner, Rows(range(12, 80)), Rows(range(12, 80)))
+    assert real['low'].values == list(range(80))
+
+
+def test_calibration_has_long_public_prefills_even_at_concurrency_one():
+    from flashspec_qwen_38fn.prompts import get_prompts
+    prompts = get_prompts(10)
+    assert len(prompts) == 10
+    assert all(len(p.prompt.split()) >= 100 for p in prompts[:2])
+    assert prompts[0] == get_prompts(1)[0]
+    assert 'Problem 16:' in prompts[0].prompt

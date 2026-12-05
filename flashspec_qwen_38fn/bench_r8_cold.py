@@ -494,9 +494,16 @@ def main():
             active_generation[0]
             and self.use_combine
             and len(xn) > 0
-            and (not real or min(len(xn), 80) > len(real["low"]))
+            and (not real or (real["owner"] is self and len(real["low"]) < 80))
         ):
-            real.update(owner=self, low=low[:80].clone(), xn=xn[:80].clone())
+            # Pair activations only from this module so its projection weights
+            # remain valid for every sampled row, even across generation steps.
+            remaining = 80 - len(real["low"]) if real else 80
+            if real:
+                real["low"] = torch.cat((real["low"], low[:remaining]), dim=0)
+                real["xn"] = torch.cat((real["xn"], xn[:remaining]), dim=0)
+            else:
+                real.update(owner=self, low=low[:remaining].clone(), xn=xn[:remaining].clone())
         return original(self, low, xn)
 
     h.GatedResidual._up_gate_mix = observe
