@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+export PATH="$ROOT/.venv/bin${PATH:+:$PATH}"
 TMP=$(mktemp -d)
 pid=''
 cleanup() {

@@ -10,6 +10,7 @@ def prepare(args, env):
     from .round8_moe_ext import certified
     child = os.environ.copy()
     child.update(env)
+    child["PATH"] = str(Path(sys.executable).parent) + os.pathsep + child.get("PATH", os.defpath)
     child["FLASHSPEC_ACTIVE"] = "0"
     child["QWEN4EXP_R7B_RECOVERSSM"] = "0"
     child["R11_COMMIT_MODE"] = "off"

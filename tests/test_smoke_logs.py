@@ -14,7 +14,7 @@ def test_smoke_failure_log_retention(tmp_path, keep):
     source = Path(__file__).resolve().parents[1] / 'scripts/smoke_test.sh'
     shutil.copy(source, scripts / 'smoke_test.sh')
     serve = scripts / 'serve.sh'
-    serve.write_text('#!/usr/bin/env bash\necho calibration-failed\nexit 42\n')
+    serve.write_text('#!/usr/bin/env bash\n[ "${PATH%%:*}" = "$EXPECTED_BIN" ] || exit 99\necho calibration-failed\nexit 42\n')
     serve.chmod(0o755)
     commands = tmp_path / 'commands'
     commands.mkdir()
@@ -31,12 +31,14 @@ echo "$TMPDIR/run"
     logs = tmp_path / 'logs'
     logs.mkdir()
     env = dict(os.environ, TMPDIR=str(logs), PATH=str(commands) + os.pathsep + os.defpath)
+    env['EXPECTED_BIN'] = str(scripts.parent / '.venv/bin')
     env.pop('KEEP_SMOKE_LOGS', None)
     if keep is not None:
         env['KEEP_SMOKE_LOGS'] = keep
     result = subprocess.run(['bash', str(scripts / 'smoke_test.sh')], env=env,
                             capture_output=True, text=True, timeout=10)
     assert result.returncode != 0
+    assert 'calibration-failed' in result.stderr
     retained = list(logs.iterdir())
     if keep == '1':
         assert len(retained) == 1, (result.stdout, result.stderr)

@@ -162,6 +162,7 @@ def test_serve_validates_then_executes_profile(monkeypatch, profile):
     def execute(executable, command, env):
         calls.append("exec")
         assert executable == sys.executable
+        assert env["PATH"].split(os.pathsep)[0] == str(Path(sys.executable).parent)
         assert env["FLASHSPEC_PROFILE"] == profile
         assert "VLLM_GPU_SYNC_CHECK" not in env
         spec = json.loads(command[command.index("--speculative-config") + 1])

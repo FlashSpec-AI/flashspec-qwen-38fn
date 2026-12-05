@@ -40,6 +40,7 @@ def launch_plan(args):
         "R11_GATE_RECEIPT": str(cache / "r11.json"),
         "QWEN4EXP_R8_CERTIFICATE": str(cache / "r8_certificate.json"),
     }
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", os.defpath)
     package = Path(__file__).resolve().parent
     env["PYTHONPATH"] = os.pathsep.join((str(package / "overlay"), str(package.parent)))
     spec = dict(method="dflash", model=args.draft, num_speculative_tokens=7,

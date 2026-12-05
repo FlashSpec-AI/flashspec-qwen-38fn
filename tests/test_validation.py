@@ -1,4 +1,7 @@
 from importlib import metadata
+from pathlib import Path
+import os
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -34,6 +37,7 @@ def test_profile_gate_selection(monkeypatch, tmp_path, profile, missing_recover_
 
     def child(command, *, env, check):
         assert check
+        assert env["PATH"].split(os.pathsep)[0] == str(Path(sys.executable).parent)
         assert env['FLASHSPEC_ACTIVE'] == '0'
         assert env['QWEN4EXP_R7B_RECOVERSSM'] == '0'
         assert env['R11_COMMIT_MODE'] == 'off'
