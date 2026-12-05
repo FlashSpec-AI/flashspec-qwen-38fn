@@ -1,0 +1,44 @@
+"""Generate source-bound numerical receipts on the user's GPU, never fabricate them."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+def prepare(args, env):
+    from . import round7_recoverssm as r7, round11_lazy_commit as r11
+    from .round8_moe_ext import certified
+    child = os.environ.copy()
+    child.update(env)
+    child["FLASHSPEC_ACTIVE"] = "0"
+    child["QWEN4EXP_R7B_RECOVERSSM"] = "0"
+    child["R11_COMMIT_MODE"] = "off"
+    child["R15_ENABLE_BUCKET"] = "0"
+    root = Path(env["R7B_GATE_RECEIPT"]).parent
+    root.mkdir(parents=True, exist_ok=True)
+    subprocess.run([sys.executable, "-m", "flashspec_qwen_38fn.preflight"], env=child, check=True)
+    for module, key, flag, check in (
+        ("bench_recoverssm_r7b", "R7B_GATE_RECEIPT", "--receipt", r7.require_receipt),
+        ("bench_r11_lazy_commit", "R11_GATE_RECEIPT", "--out", r11.require_receipt),
+    ):
+        if args.profile == "agent-prefix-cache" and key == "R11_GATE_RECEIPT":
+            continue
+        try:
+            receipt = check(env[key])
+            from importlib.metadata import version
+            if receipt.get("torch") != version("torch") or receipt.get("reference", receipt.get("vllm")) != version("vllm"):
+                raise RuntimeError("Receipt runtime ABI differs")
+        except (OSError, ValueError, RuntimeError, KeyError):
+            subprocess.run([sys.executable, "-m", "flashspec_qwen_38fn." + module, flag, env[key]], env=child, check=True)
+    old = os.environ.copy()
+    try:
+        os.environ.update(env)
+        ready = certified("r8_det_ext_hc")
+    finally:
+        os.environ.clear()
+        os.environ.update(old)
+    if not ready:
+        # The cold gate needs only base model hooks, never an uncertified R8 route.
+        child["FLASHSPEC_ACTIVE"] = "0"
+        subprocess.run([sys.executable, "-m", "flashspec_qwen_38fn.cold_gate",
+                        "--model", args.target, "--draft", args.draft, "--out", str(root)], env=child, check=True)

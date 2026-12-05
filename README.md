@@ -1,0 +1,104 @@
+# FlashSpec · Qwen3.8-Flash-Next
+
+Standalone speculative decoding overlays for one **RTX PRO 6000 Blackwell 96 GB (SM120)**.
+Code: Apache-2.0. Model downloads remain subject to their publishers' licenses.
+
+## Two commands after cloning
+
+```bash
+./scripts/setup_g4.sh
+./scripts/serve.sh unified
+```
+
+Requires Linux x86_64, Python 3.12, CUDA toolkit **13.0** (`nvcc`), a compatible NVIDIA driver,
+[uv](https://docs.astral.sh/uv/), sufficient host RAM for PLE offload and at least 120 GB free disk.
+The reference driver was 580.82.07. Setup creates or reuses `.venv`; it installs PyTorch
+**2.14.0+cu130**, vLLM **bf151b7eb1403d3671200e0cd19ad9821fe4320f**,
+FlashInfer **0.7.4**, and CUTLASS DSL **4.8.0**. The pinned wheel is Linux x86_64 only.
+Downloads and initial kernel compilation can take substantial time. First serve runs the
+bundled GPU numerical gates and caches source-bound receipts locally; a failed gate stops startup.
+This is separate from the reported end-to-end distribution tests.
+
+Public weights are fetched at runtime by Hugging Face:
+
+- [nvidia/Qwen3.8-Flash-Next-FP4-Local](https://huggingface.co/nvidia/Qwen3.8-Flash-Next-FP4-Local)
+- [incoai/Qwen3.8-Flash-Next-DFlash2](https://huggingface.co/incoai/Qwen3.8-Flash-Next-DFlash2)
+
+No weights or benchmark datasets are bundled. `pip install -e .` installs the package independently;
+GPU dependencies are installed by setup. No installed Python files are modified.
+The launcher injects `overlay/sitecustomize.py` into the server child's `PYTHONPATH` only.
+
+## Profiles and API
+
+`unified` selects the R20 `r20_unified_blk` stack: D-Cut, FP8 draft body/head,
+R8 deterministic decode/external route/HC kernels, FP32 GDN RecoverSSM,
+R11B v2 Lazy Commit, Bucket-Fill and probabilistic Block Verification. Defaults: 64 sequences,
+16,384 context tokens, 4,096 batched tokens, FULL CUDA graphs, FP8 KV, prefix caching disabled.
+
+`agent-prefix-cache` is reserved pending resolution of the checkpoint-layout compatibility
+between Lazy Commit and the R12 Plan B native commit path. Its dry-run currently describes the
+independently measured R12 Plan B + R8 configuration (16 sequences, 262,144 context tokens,
+standard verification). Do not interpret it as a measured R20 + R12 composition.
+
+```bash
+.venv/bin/flashspec-qwen-38fn serve --profile unified --port 8000 --host 0.0.0.0 --dry-run
+.venv/bin/flashspec-qwen-38fn bench --base-url http://127.0.0.1:8000 --concurrency 1 --duration 30
+./scripts/smoke_test.sh unified
+```
+
+Override public model IDs or local model paths with `--target` and `--draft`;
+change capacity with `--max-num-seqs`. The OpenAI endpoint is `/v1/chat/completions` and
+served model ID is `qwen38-flash-next-fp4`. The default listener exposes the API on all interfaces.
+The small SSE probe measures server-reported completion tokens and drains outstanding requests;
+it is a synthetic health/speed check, not the research throughput workload.
+
+## Reference results
+
+Owner-supplied R20 results, measured on the hardware/runtime above with
+**T=1.0, top_p=0.95, top_k=20**, FP32 GDN, **N=128 Tier-0** distribution checks
+at token positions 0, 1 and 7, zero AOT cache loads and zero preemptions:
+
+| Concurrent requests | Output tokens/s |
+| --- | ---: |
+| 1 | 226.03 (+3.6%) |
+| 4 | 583.28 |
+| 8 | 840.85 |
+| 16 | 1,280.59 |
+| 32 | 1,873.24 |
+| 64 | 2,701.38 (+7.5%) |
+
+Percentage gains compare with the same-host R8 baseline. The original R20 protocol is one
+back-to-back window per configuration, without an ABBA confidence claim. Distribution checks
+support target-distribution preservation under the tested conditions, not bitwise output equality.
+
+The independently measured R12 Plan B Agent workload reported **3.65× TTFT speedup** and
+**1.89× Agent end-to-end speedup** against prefix caching disabled. These ratios do not
+measure adding prefix caching to R20. Raw benchmark artifacts are not included in this release;
+these supplied figures have not been independently re-audited during packaging, and no GPU
+benchmark has been run for this standalone port. Throughput depends on workload and context.
+
+## Architecture and validation
+
+`flashspec_qwen_38fn/` owns every Python overlay, GPU gate and CUDA source it needs.
+`runtime.py` applies patches in order; `validation.py` issues local numerical receipts;
+`csrc/` contains the SM120 kernels. Only the adopted bucket solver is retained from R15.
+The bundled cold-gate prompts are public synthetic arithmetic prompts, not the reference workload.
+
+```bash
+pip install -e '.[dev]'
+pytest -q
+ruff check .
+for script in scripts/*.sh; do bash -n "$script"; done
+```
+
+The automated release scan rejects private markers, external research-package imports,
+credentials and weight artifacts. CPU tests do not establish GPU numerical equivalence.
+
+Thanks to Qwen, NVIDIA, Inco AI, the vLLM, FlashInfer, PyTorch and CUTLASS contributors.
+Embedded upstream adapters retain their Apache-2.0 notices.
+
+## 中文快速上手
+
+准备单卡 SM120、CUDA 13.0 和 uv，clone 后执行上面的两条命令。
+首次启动会下载公开权重、编译内核并运行数值门禁；失败会停止，不会跳过验证。
+`--dry-run` 只打印配置，不访问 GPU。仓库打包过程没有用卡；独立包仍需 G4 起服验证。

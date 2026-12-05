@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flashspec-qwen-38fn"
+version = "0.1.0"
+description = "SM120 speculative decoding overlays for Qwen3.8-Flash-Next"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.12", "build"]
+
+[project.scripts]
+flashspec-qwen-38fn = "flashspec_qwen_38fn.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["flashspec_qwen_38fn*"]
+
+[tool.setuptools.package-data]
+flashspec_qwen_38fn = ["csrc/*.cu"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]

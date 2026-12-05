@@ -1,0 +1,49 @@
+"""Content and artifact gate; fragments avoid embedding prohibited markers here."""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+SKIP = {".git", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache", "build", "dist"}
+BLOCKED = [
+    "/Users/" + "tianyu", "spec" + "-rsi", "spec" + "_rsi",
+    "tasks." + "vllm_av", "tasks/" + "vllm_av",
+    "colab" + "20x", "colab" + "5x", "r" + "clone", "specrsi" + "-gdrive",
+    "watch" + "dog", "flashspec" + ".de", "cloud" + "flared", "w" + "af",
+    "sse_keepalive" + "_proxy", "san" + "kuai", "long" + "cat", "seal" + "ed",
+]
+WEIGHTS = {".safetensors", ".pt", ".pth", ".ckpt", ".gguf", ".bin"}
+
+
+def violations(path):
+    found = []
+    text = path.read_bytes().decode("utf-8", errors="replace").lower()
+    for marker in BLOCKED:
+        if marker.lower() in text:
+            found.append(marker)
+    if path.suffix.lower() in WEIGHTS:
+        found.append("weight artifact")
+    if re.search(r"hf_[a-zA-Z0-9]{20,}|-----BEGIN (?:RSA |OPENSSH )?PRIVATE KEY-----", text, re.I):
+        found.append("credential")
+    return found
+
+
+def test_release_tree():
+    errors = []
+    for path in ROOT.rglob("*"):
+        relative = path.relative_to(ROOT)
+        if any(part in SKIP or part.endswith(".egg-info") for part in relative.parts):
+            continue
+        if path.is_symlink():
+            errors.append((str(relative), "symlink"))
+        elif path.is_file() and path.suffix != ".pyc":
+            errors.extend((str(relative), issue) for issue in violations(path))
+    assert not errors, errors
+
+
+def test_scanner_rejects_private_paths_and_weights(tmp_path):
+    path = tmp_path / "fixture.txt"
+    path.write_text(BLOCKED[0])
+    assert violations(path)
+    path = tmp_path / "weights.safetensors"
+    path.write_text("dummy")
+    assert violations(path)
