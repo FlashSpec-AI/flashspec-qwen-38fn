@@ -35,10 +35,18 @@ R8 deterministic decode/external route/HC kernels, FP32 GDN RecoverSSM,
 R11B v2 Lazy Commit, Bucket-Fill and probabilistic Block Verification. Defaults: 64 sequences,
 16,384 context tokens, 4,096 batched tokens, FULL CUDA graphs, FP8 KV, prefix caching disabled.
 
-`agent-prefix-cache` is reserved pending resolution of the checkpoint-layout compatibility
-between Lazy Commit and the R12 Plan B native commit path. Its dry-run currently describes the
-independently measured R12 Plan B + R8 configuration (16 sequences, 262,144 context tokens,
-standard verification). Do not interpret it as a measured R20 + R12 composition.
+`agent-prefix-cache` selects the independently GPU-tested **R12 Plan B + R8** stack for
+multi-turn Agent and Coding workloads. It uses prefix-aware RecoverSSM with the native state
+commit path and standard probabilistic verification. Lazy Commit and Bucket-Fill are disabled.
+Defaults: 16 sequences, 262,144 context tokens, 4,096 batched tokens, FULL CUDA graphs,
+FP8 KV, prefix caching enabled, retention interval 0, and Qwen tool/reasoning parsers.
+
+These are two independent measured profiles. Use `unified` for the R20 throughput stack;
+use `agent-prefix-cache` to reuse multi-turn conversation prefixes:
+
+```bash
+./scripts/serve.sh agent-prefix-cache
+```
 
 ```bash
 .venv/bin/flashspec-qwen-38fn serve --profile unified --port 8000 --host 0.0.0.0 --dry-run
@@ -54,7 +62,7 @@ it is a synthetic health/speed check, not the research throughput workload.
 
 ## Reference results
 
-Owner-supplied R20 results, measured on the hardware/runtime above with
+R20 reference results for `unified`, measured on the hardware/runtime above with
 **T=1.0, top_p=0.95, top_k=20**, FP32 GDN, **N=128 Tier-0** distribution checks
 at token positions 0, 1 and 7, zero AOT cache loads and zero preemptions:
 
@@ -71,10 +79,11 @@ Percentage gains compare with the same-host R8 baseline. The original R20 protoc
 back-to-back window per configuration, without an ABBA confidence claim. Distribution checks
 support target-distribution preservation under the tested conditions, not bitwise output equality.
 
-The independently measured R12 Plan B Agent workload reported **3.65× TTFT speedup** and
+The independently measured R12 Plan B + R8 Agent workload for `agent-prefix-cache`
+reported **3.65× TTFT speedup** and
 **1.89× Agent end-to-end speedup** against prefix caching disabled. These ratios do not
 measure adding prefix caching to R20. Raw benchmark artifacts are not included in this release;
-these supplied figures have not been independently re-audited during packaging, and no GPU
+the reference figures have not been independently re-audited during packaging, and no GPU
 benchmark has been run for this standalone port. Throughput depends on workload and context.
 
 ## Architecture and validation
@@ -89,6 +98,11 @@ pip install -e '.[dev]'
 pytest -q
 ruff check .
 for script in scripts/*.sh; do bash -n "$script"; done
+flashspec-qwen-38fn serve --profile unified --dry-run
+flashspec-qwen-38fn serve --profile agent-prefix-cache --dry-run
+# On the supported GPU, test either profile end to end:
+./scripts/smoke_test.sh unified
+./scripts/smoke_test.sh agent-prefix-cache
 ```
 
 The automated release scan rejects private markers, external research-package imports,
@@ -102,3 +116,5 @@ Embedded upstream adapters retain their Apache-2.0 notices.
 准备单卡 SM120、CUDA 13.0 和 uv，clone 后执行上面的两条命令。
 首次启动会下载公开权重、编译内核并运行数值门禁；失败会停止，不会跳过验证。
 `--dry-run` 只打印配置，不访问 GPU。仓库打包过程没有用卡；独立包仍需 G4 起服验证。
+`unified` 是完整 R20 吞吐栈；`agent-prefix-cache` 是独立实测的 R12 Plan B + R8
+多轮前缀缓存栈，关闭 R11 Lazy Commit 和 R15 Bucket-Fill，两套指标分别列出。

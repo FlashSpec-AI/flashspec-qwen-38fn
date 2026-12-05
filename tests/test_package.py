@@ -145,15 +145,45 @@ def test_core_cpu_imports():
         importlib.import_module("flashspec_qwen_38fn." + name)
 
 
-def test_reserved_composition_refuses_before_gpu(monkeypatch):
+@pytest.mark.parametrize("profile", ["unified", "agent-prefix-cache"])
+def test_serve_validates_then_executes_profile(monkeypatch, profile):
     from flashspec_qwen_38fn import validation
-    monkeypatch.setattr(validation, 'prepare', lambda *args: pytest.fail('GPU gate invoked'))
-    with pytest.raises(SystemExit) as error:
-        main(['serve', '--profile', 'agent-prefix-cache'])
-    assert error.value.code == 2
+    import flashspec_qwen_38fn.cli as cli
+    calls = []
+    monkeypatch.setenv("R11_COMMIT_MODE", "lazy")
+    monkeypatch.setenv("R15_ENABLE_BUCKET", "1")
+    monkeypatch.setenv("VLLM_GPU_SYNC_CHECK", "error")
+
+    def prepare(args, env):
+        calls.append("prepare")
+        assert args.profile == profile
+        assert env["FLASHSPEC_PROFILE"] == profile
+
+    def execute(executable, command, env):
+        calls.append("exec")
+        assert executable == sys.executable
+        assert env["FLASHSPEC_PROFILE"] == profile
+        assert "VLLM_GPU_SYNC_CHECK" not in env
+        spec = json.loads(command[command.index("--speculative-config") + 1])
+        if profile == "agent-prefix-cache":
+            assert env["QWEN4EXP_R7B_RECOVERSSM"] == "0"
+            assert env["R11_COMMIT_MODE"] == "off"
+            assert env["R15_ENABLE_BUCKET"] == "0"
+            assert env["R12_PREFIX_MODE"] == "plan_b"
+            assert spec["rejection_sample_method"] == "standard"
+        else:
+            assert env["R11_COMMIT_MODE"] == "lazy"
+            assert env["R15_ENABLE_BUCKET"] == "1"
+            assert spec["rejection_sample_method"] == "block"
+
+    monkeypatch.setattr(validation, "prepare", prepare)
+    monkeypatch.setattr(cli.os, "execve", execute)
+    main(["serve", "--profile", profile])
+    assert calls == ["prepare", "exec"]
 
 
-def test_unified_install_order(monkeypatch):
+@pytest.mark.parametrize("profile", ["unified", "agent-prefix-cache"])
+def test_profile_install_order(monkeypatch, profile):
     from types import ModuleType
     from flashspec_qwen_38fn import runtime
     calls = []
@@ -163,6 +193,7 @@ def test_unified_install_order(monkeypatch):
         'av_iter2_patch': ['install_iter2_patch'], 'round8_moe_ext': ['install'],
         'round8_hc_upmix': ['install'], 'round7_recoverssm': ['install'],
         'round11_lazy_commit': ['install'], 'bucket_fill': ['install'],
+        'round12_prefix_cache': ['install'],
     }
     for name, functions in hooks.items():
         module = ModuleType('flashspec_qwen_38fn.' + name)
@@ -172,8 +203,10 @@ def test_unified_install_order(monkeypatch):
                 return True
             setattr(module, function, invoke)
         monkeypatch.setitem(sys.modules, module.__name__, module)
-    monkeypatch.setenv('FLASHSPEC_PROFILE', 'unified')
+    monkeypatch.setenv('FLASHSPEC_PROFILE', profile)
     runtime.install()
-    assert calls == ['patch', 'round5', 'av_iter2_patch', 'round2', 'round3',
-                     'round8_moe_ext', 'round8_hc_upmix', 'round7_recoverssm',
-                     'round11_lazy_commit', 'bucket_fill']
+    shared = ['patch', 'round5', 'av_iter2_patch', 'round2', 'round3',
+              'round8_moe_ext', 'round8_hc_upmix']
+    expected = (['round12_prefix_cache'] if profile == 'agent-prefix-cache' else
+                ['round7_recoverssm', 'round11_lazy_commit', 'bucket_fill'])
+    assert calls == shared + expected

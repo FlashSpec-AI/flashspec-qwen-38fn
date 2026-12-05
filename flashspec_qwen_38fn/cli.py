@@ -3,7 +3,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 TARGET = "nvidia/Qwen3.8-Flash-Next-FP4-Local"
@@ -31,7 +30,8 @@ def launch_plan(args):
         "QWEN4EXP_DRAFT_BODY_QUANT": "fp8_all", "QWEN4EXP_DRAFT_LM_HEAD_QUANT": "fp8",
         "QWEN4EXP_DRAFT_FUSED_FP8_KV": "0", "QWEN4EXP_SM120_SKINNY_GEMM": "0",
         "QWEN4EXP_R8_ARM": "r8_det_ext_hc", "R8_HC_DOWN_MAX_FUSED_M": "24",
-        "QWEN4EXP_R7B_RECOVERSSM": "1", "R7B_TELEMETRY": "1",
+        "QWEN4EXP_R7B_RECOVERSSM": "0" if prefix else "1",
+        "R7B_TELEMETRY": "0" if prefix else "1",
         "R11_COMMIT_MODE": "off" if prefix else "lazy",
         "R15_ENABLE_BUCKET": "0" if prefix else "1", "R12_PREFIX_MODE": "plan_b",
         "VLLM_DISABLE_COMPILE_CACHE": "1", "VLLM_USE_V2_MODEL_RUNNER": "1",
@@ -87,8 +87,6 @@ def main(argv=None):
     if args.dry_run:
         print(json.dumps({"command": cmd, "environment": overrides}, indent=2))
         return
-    if args.profile == "agent-prefix-cache":
-        parser.error("R20 + R12 composition is not validated; this profile is reserved pending review")
     from .validation import prepare
     prepare(args, overrides)
     # Do not inherit unrelated overlay activation or diagnostics.

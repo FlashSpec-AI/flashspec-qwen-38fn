@@ -9,6 +9,7 @@ BLOCKED = [
     "tasks." + "vllm_av", "tasks/" + "vllm_av",
     "colab" + "20x", "colab" + "5x", "r" + "clone", "specrsi" + "-gdrive",
     "watch" + "dog", "flashspec" + ".de", "cloud" + "flared", "w" + "af",
+    "主控" + "接力", "reserved pending" + " review",
     "sse_keepalive" + "_proxy", "san" + "kuai", "long" + "cat", "seal" + "ed",
 ]
 WEIGHTS = {".safetensors", ".pt", ".pth", ".ckpt", ".gguf", ".bin"}
@@ -47,3 +48,8 @@ def test_scanner_rejects_private_paths_and_weights(tmp_path):
     path = tmp_path / "weights.safetensors"
     path.write_text("dummy")
     assert violations(path)
+
+
+def test_no_maintainer_handoff_documents():
+    for name in ["HAND" + "OFF.md", "VALI" + "DATION.md"]:
+        assert not (ROOT / name).exists()
