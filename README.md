@@ -4,15 +4,15 @@ Single-GPU speculative decoding for **Qwen3.8-Flash-Next** (NVFP4 target + FP8 D
 
 ![FlashSpec Qwen3.8-Flash-Next Throughput & Pareto](assets/throughput_comparison.png)
 
-| Profile / Concurrency | Baseline | **FlashSpec (Ours)** | Gain |
-|---|---:|---:|---:|
-| `unified` · `c=1` | 218 tok/s (AR: 109) | **226 tok/s** (`3.95 ms` TPOT) | **+3.6%** (**2.07×** vs AR) |
-| `unified` · `c=16` | 1,236 tok/s | **1,281 tok/s** (`11.88 ms` TPOT) | **+3.6%** |
-| `unified` · `c=32` | 1,770 tok/s | **1,873 tok/s** (`17.04 ms` TPOT) | **+5.8%** |
-| `unified` · `c=64` | 2,514 tok/s | **2,701 tok/s** (`21.50 ms` TPOT) | **+7.5%** |
-| `agent-prefix-cache` (multi-turn) | Prefix cache off | Prefix-aware GDN recovery | **3.65× TTFT** / **1.89× E2E** |
+| Profile / Concurrency | vLLM AR | vLLM DFlash2 | **FlashSpec (Ours)** | Speedup |
+|---|---:|---:|---:|---:|
+| `unified` · `c=1` | 106 tok/s | 193 tok/s | **226 tok/s** (`3.95 ms` TPOT) | **2.13×** vs AR / **1.17×** vs DFlash2 |
+| `unified` · `c=16` | 708 tok/s | 883 tok/s | **1,281 tok/s** (`11.88 ms` TPOT) | **1.81×** vs AR / **1.45×** vs DFlash2 |
+| `unified` · `c=32` | 1,008 tok/s | 889 tok/s | **1,873 tok/s** (`17.04 ms` TPOT) | **1.86×** vs AR / **2.11×** vs DFlash2 |
+| `unified` · `c=64` | 1,345 tok/s | 890 tok/s | **2,701 tok/s** (`21.50 ms` TPOT) | **2.01×** vs AR / **3.04×** vs DFlash2 |
+| `agent-prefix-cache` (multi-turn) | Prefix cache off | — | Prefix-aware GDN recovery | **3.65× TTFT** / **1.89× E2E** |
 
-`unified` was measured on a single RTX PRO 6000 Blackwell (96 GB / SM120) with `bench-v2 dev` (1024 max tokens, `T=1.0, top_p=0.95, top_k=20`, FP32 GDN, `N=128` target-distribution checks, 0 AOT, 0 preemptions) against the same-host SM120 kernel baseline; `agent-prefix-cache` is an independently measured multi-turn agent profile. Environment setup, FP32 GDN numerical gates, and full cold calibration passed on G4 without OOM; the latest public calibration and same-certificate fallback updates await one short end-to-end GPU revalidation.
+Same-protocol `bench-v2 dev` (1024 max tokens, `T=1.0, top_p=0.95, top_k=20`, FP32 GDN, `N=128` target-distribution checks, 0 AOT) against stock **vLLM (`bf151b7e`)**: stock vLLM DFlash2 saturates at `c≥16` due to KV/memory queueing (Fixed DFlash2 `731 tok/s`, Stock AV `890 tok/s` at `c=64`), whereas FlashSpec reaches **2,701 tok/s** at `c=64` with 0 preemptions (**2.01×** vs vLLM AR, **3.04×** vs vLLM DFlash2); `agent-prefix-cache` is measured independently on multi-turn agent workloads. Environment setup, FP32 GDN numerical gates, and full cold calibration passed on G4 without OOM; the latest public calibration and same-certificate fallback updates await one short end-to-end GPU revalidation.
 
 ## Quickstart
 
