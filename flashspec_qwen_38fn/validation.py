@@ -7,7 +7,7 @@ import sys
 
 def prepare(args, env):
     from . import round7_recoverssm as r7, round11_lazy_commit as r11
-    from .round8_moe_ext import certified
+    from .round8_moe_ext import select_arm
     child = os.environ.copy()
     child.update(env)
     child["PATH"] = str(Path(sys.executable).parent) + os.pathsep + child.get("PATH", os.defpath)
@@ -31,15 +31,23 @@ def prepare(args, env):
                 raise RuntimeError("Receipt runtime ABI differs")
         except (OSError, ValueError, RuntimeError, KeyError):
             subprocess.run([sys.executable, "-m", "flashspec_qwen_38fn." + module, flag, env[key]], env=child, check=True)
-    old = os.environ.copy()
+    def selected_arm():
+        old = os.environ.copy()
+        try:
+            os.environ.update(env)
+            return select_arm(env.get("QWEN4EXP_R8_ARM", "r8_det_ext_hc"))
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+
     try:
-        os.environ.update(env)
-        ready = certified("r8_det_ext_hc")
-    finally:
-        os.environ.clear()
-        os.environ.update(old)
-    if not ready:
-        # The cold gate needs only base model hooks, never an uncertified R8 route.
+        selected = selected_arm()
+    except RuntimeError:
+        selected = None
+    if selected is None:
+        # Gather fresh real-model evidence; a failed gate always aborts startup.
         child["FLASHSPEC_ACTIVE"] = "0"
         subprocess.run([sys.executable, "-m", "flashspec_qwen_38fn.cold_gate",
                         "--model", args.target, "--draft", args.draft, "--out", str(root)], env=child, check=True)
+        selected = selected_arm()
+    env["QWEN4EXP_R8_ARM"] = selected

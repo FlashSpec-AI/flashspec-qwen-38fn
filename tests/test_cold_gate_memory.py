@@ -169,4 +169,4 @@ def test_calibration_has_long_public_prefills_even_at_concurrency_one():
     assert len(prompts) == 10
     assert all(len(p.prompt.split()) >= 100 for p in prompts[:2])
     assert prompts[0] == get_prompts(1)[0]
-    assert 'Problem 16:' in prompts[0].prompt
+    assert '\n\n' in prompts[0].prompt

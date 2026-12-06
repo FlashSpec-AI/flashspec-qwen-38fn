@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import os
+import sys
 from pathlib import Path
 
 ARMS = ("r8_base", "r8_det_b8", "r8_hc_only", "r8_det_ext_hc", "r8_ext_hc")
@@ -48,7 +49,7 @@ def source_fingerprint():
     from .round7_moe import source_fingerprint as r7_fingerprint
 
     root = Path(__file__).parent
-    files = ("round8_moe_ext.py", "round8_hc_upmix.py", "bench_r8_cold.py")
+    files = ("round8_moe_ext.py", "round8_hc_upmix.py", "bench_r8_cold.py", "prompts.py")
     return hashlib.sha256(
         r7_fingerprint().encode() + b"".join((root / f).read_bytes() for f in files)
     ).hexdigest()
@@ -65,15 +66,12 @@ def error_band(reference, candidate, *, margin=1.10):
     )
 
 
-def certified(arm):
-    if arm == "r8_base":
-        return True
-    if arm not in ARMS:
-        return False
+def _certified(arm, data):
     try:
-        data = json.loads(Path(os.environ["QWEN4EXP_R8_CERTIFICATE"]).read_text())
         return (
-            data["schema"] == 8
+            arm in ARMS
+            and data["stage1_go"] is True
+            and data["schema"] == 8
             and data["reference"] == "fp32_dequant"
             and data["source_fingerprint"] == source_fingerprint()
             and data["versions"] == VERSIONS
@@ -83,6 +81,40 @@ def certified(arm):
         )
     except (OSError, ValueError, KeyError, TypeError):
         return False
+
+
+def _certificate():
+    try:
+        return json.loads(Path(os.environ["QWEN4EXP_R8_CERTIFICATE"]).read_text())
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def certified(arm):
+    return arm == "r8_base" or _certified(arm, _certificate())
+
+
+def select_arm(requested):
+    """Use only an explicitly passed variant from the same valid certificate."""
+    if requested == "r8_base":
+        return requested
+    data = _certificate()
+    if _certified(requested, data):
+        return requested
+    if (
+        requested == "r8_det_ext_hc"
+        and _certified("r8_ext_hc", data)
+        and isinstance(data["arms"].get(requested), dict)
+        and data["arms"][requested].get("passed") is False
+    ):
+        print(
+            "WARNING: FlashSpec certified fallback r8_det_ext_hc -> r8_ext_hc: "
+            "deterministic decode MoE was not certified; using certified external-route + HC. "
+            "The B<=8 deterministic kernel is disabled; performance may differ.",
+            file=sys.stderr, flush=True,
+        )
+        return "r8_ext_hc"
+    raise RuntimeError(f"R8 missing FP32-ref certificate: {requested}")
 
 
 def emit(event, **data):
@@ -148,9 +180,8 @@ def activation_status(root, tag, arm):
 def install():
     from . import round7_moe as r7
 
-    arm = os.environ.get("QWEN4EXP_R8_ARM", "r8_base")
-    if arm not in ARMS or not certified(arm):
-        raise RuntimeError(f"R8 missing FP32-ref certificate: {arm}")
+    arm = select_arm(os.environ.get("QWEN4EXP_R8_ARM", "r8_base"))
+    os.environ["QWEN4EXP_R8_ARM"] = arm
     mapping = {
         "r8_base": "baseline",
         "r8_hc_only": "baseline",

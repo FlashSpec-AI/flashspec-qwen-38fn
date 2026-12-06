@@ -100,7 +100,13 @@ benchmark has been run for this standalone port. Throughput depends on workload 
 `runtime.py` applies patches in order; `validation.py` issues local numerical receipts;
 `csrc/` contains the SM120 kernels. The capacity-aware adaptive verification bucket solver
 fills unused capacity within already selected FULL CUDA graph buckets.
-The bundled cold-gate prompts are public synthetic arithmetic prompts, not the reference workload.
+The bundled cold-gate prompts are original public synthetic text covering English explanations,
+Python, and basic mathematics, including long prefills. They are not the reference workload.
+
+If the deterministic decode MoE variant fails certification, startup can use the external-route
+plus fused residual-stream kernels only when that variant explicitly passed in the same valid,
+source-bound certificate. A warning identifies this fallback; its performance may differ from the
+full-profile reference results. Invalid certificates and failed required numerical gates stop startup.
 
 ```bash
 pip install -e '.[dev]'
