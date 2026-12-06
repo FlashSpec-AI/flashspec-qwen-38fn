@@ -68,6 +68,10 @@ it is a synthetic health/speed check, not the research throughput workload.
 
 ## Reference results
 
+![FlashSpec Qwen3.8-Flash-Next Throughput & Pareto](assets/throughput_comparison.png)
+
+[Vector SVG](assets/throughput_comparison.svg)
+
 Reference results for the `unified` throughput profile, measured on the hardware/runtime above with
 **T=1.0, top_p=0.95, top_k=20**, FP32 GDN, **N=128** target-distribution checks
 at token positions 0, 1 and 7, zero AOT cache loads and zero preemptions:
@@ -91,10 +95,18 @@ The independently measured prefix-aware GDN state recovery workload for `agent-p
 reported **3.65× TTFT speedup** and
 **1.89× Agent end-to-end speedup** against prefix caching disabled. These ratios do not
 measure adding prefix caching to the unified throughput profile. Raw benchmark artifacts are not included in this release;
-the reference figures have not been independently re-audited during packaging, and no GPU
-benchmark has been run for this standalone port. Throughput depends on workload and context.
+the reference figures have not been independently re-audited during packaging. The chart shows
+reference-stack measurements rather than a completed end-to-end benchmark of this standalone
+package. Throughput depends on workload and context.
 
 ## Architecture and validation
+
+On a G4 RTX PRO 6000 Blackwell, `setup_g4.sh`, the FP32 GDN state-recovery and lazy-state-commit
+numerical gates, and a complete cold calibration run have passed without OOM. The cold run also
+passed the boundary cases, HC coverage through 64 real activation rows, and residual down-mixing
+checks. Diverse public natural calibration text and the same-certificate external-route plus HC
+fallback are now implemented. A final short end-to-end GPU revalidation of these latest changes
+is still pending; this package is not yet fully end-to-end validated.
 
 `flashspec_qwen_38fn/` owns every Python overlay, GPU gate and CUDA source it needs.
 `runtime.py` applies patches in order; `validation.py` issues local numerical receipts;
@@ -133,7 +145,9 @@ Embedded upstream adapters retain their Apache-2.0 notices.
 
 准备单卡 SM120、CUDA 13.0 和 uv，clone 后执行上面的两条命令。
 首次启动会下载公开权重、编译内核并运行数值门禁；失败会停止，不会跳过验证。
-`--dry-run` 只打印配置，不访问 GPU。仓库打包过程没有用卡；独立包仍需 G4 起服验证。
+`--dry-run` 只打印配置，不访问 GPU。G4 真机已通过环境安装、GDN 状态恢复与延迟提交门禁，
+完整冷校准运行无 OOM，含 64 行真实 HC 激活覆盖。公开自然校准集与同证书认证回退已实现，
+最新版本仍待最后一次短时端到端真机复验。
 `unified` 是融合 MoE、GDN 状态延迟提交与验证桶填充的吞吐栈；
 `agent-prefix-cache` 是独立实测的前缀感知 GDN 状态恢复与多轮前缀缓存栈，
 关闭 GDN 状态延迟提交与验证桶填充，两套指标分别列出。

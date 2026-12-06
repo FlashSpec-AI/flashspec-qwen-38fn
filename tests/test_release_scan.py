@@ -17,7 +17,9 @@ WEIGHTS = {".safetensors", ".pt", ".pth", ".ckpt", ".gguf", ".bin"}
 
 def violations(path):
     found = []
-    text = path.read_bytes().decode("utf-8", errors="replace").lower()
+    # Binary image bytes may contain non-UTF-8 data; still inspect embedded text metadata.
+    errors = "ignore" if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"} else "strict"
+    text = path.read_bytes().decode("utf-8", errors=errors).lower()
     for marker in BLOCKED:
         if marker.lower() in text:
             found.append(marker)
@@ -53,3 +55,27 @@ def test_scanner_rejects_private_paths_and_weights(tmp_path):
 def test_no_maintainer_handoff_documents():
     for name in ["HAND" + "OFF.md", "VALI" + "DATION.md"]:
         assert not (ROOT / name).exists()
+
+
+def test_image_metadata_is_scanned_despite_non_utf8_bytes(tmp_path):
+    path = tmp_path / "figure.png"
+    path.write_bytes(b"\x89PNG\xff\xfe" + BLOCKED[0].encode() + b"\x00")
+    assert BLOCKED[0] in violations(path)
+    path.write_bytes(b"\x89PNG\xff\xfe public image metadata\x00")
+    assert not violations(path)
+
+
+def test_svg_requires_valid_utf8(tmp_path):
+    import pytest
+    path = tmp_path / "figure.svg"
+    path.write_bytes(b"<svg>\xff</svg>")
+    with pytest.raises(UnicodeDecodeError):
+        violations(path)
+
+
+def test_readme_figure_assets_exist():
+    import xml.etree.ElementTree as ET
+    assert (ROOT / "assets/throughput_comparison.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+    assert ET.fromstring((ROOT / "assets/throughput_comparison.svg").read_text()).tag.endswith("svg")
+    readme = (ROOT / "README.md").read_text()
+    assert "![FlashSpec Qwen3.8-Flash-Next Throughput & Pareto](assets/throughput_comparison.png)" in readme
