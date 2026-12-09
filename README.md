@@ -1,12 +1,13 @@
 # FlashSpec · Qwen3.8-Flash-Next
 
+[![Website](https://img.shields.io/badge/Website-flashspec.de-2B4ACB?style=flat-square)](https://flashspec.de)
 [![Model](https://img.shields.io/badge/Model-Qwen3.8--Flash--Next-334155?style=flat-square)](https://huggingface.co/nvidia/Qwen3.8-Flash-Next-FP4-Local)
 [![GPU](https://img.shields.io/badge/GPU-RTX%20PRO%206000%20%28SM120%29-334155?style=flat-square)](#benchmarks)
 [![License](https://img.shields.io/badge/License-Apache--2.0-334155?style=flat-square)](LICENSE)
 
 Single-GPU speculative decoding for **Qwen3.8-Flash-Next** (NVFP4 target, FP8 DFlash2 draft, lossless FP32 GDN state) on one RTX PRO 6000 Blackwell (96 GB). It reaches 226 tok/s for one user and 2,701 tok/s at 64 users, 2.13× and 2.01× stock vLLM autoregressive decoding. All SM120 kernels ship as runtime overlays loaded only into the launched server; installed vLLM files are never modified.
 
-Part of [FlashSpec AI](https://github.com/FlashSpec-AI) · Sister project: [flashspec-qwen4](https://github.com/FlashSpec-AI/flashspec-qwen4)
+**[flashspec.de](https://flashspec.de)** · [FlashSpec AI on GitHub](https://github.com/FlashSpec-AI) · Sister project: [flashspec-qwen4](https://github.com/FlashSpec-AI/flashspec-qwen4)
 
 ![FlashSpec Qwen3.8-Flash-Next Throughput & Pareto](assets/throughput_comparison.png)
 
@@ -56,4 +57,4 @@ Thanks to Qwen, NVIDIA, Inco AI, [vLLM](https://github.com/vllm-project/vllm), [
 
 ## License
 
-Apache-2.0 ([LICENSE](LICENSE)); upstream dependencies and models keep their own licenses.
+Apache-2.0 ([LICENSE](LICENSE)); upstream dependencies and models keep their own licenses. Contact: [contact@flashspec.de](mailto:contact@flashspec.de).

@@ -8,7 +8,7 @@ BLOCKED = [
     "/Users/" + "tianyu", "spec" + "-rsi", "spec" + "_rsi",
     "tasks." + "vllm_av", "tasks/" + "vllm_av",
     "colab" + "20x", "colab" + "5x", "r" + "clone", "specrsi" + "-gdrive",
-    "watch" + "dog", "flashspec" + ".de", "cloud" + "flared", "w" + "af",
+    "watch" + "dog", "llm.flashspec" + ".de", "cloud" + "flared", "w" + "af",
     "主控" + "接力", "reserved pending" + " review",
     "sse_keepalive" + "_proxy", "san" + "kuai", "long" + "cat", "seal" + "ed",
 ]
